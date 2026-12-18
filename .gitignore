@@ -1,0 +1,23 @@
+node_modules/
+.vscode/
+/startup.json
+/startup.json.tmp
+/logs/
+
+# Standalone runtime data is stored in the working directory.
+/services.json
+/master-state.json
+/slave-state.json
+/active.lock*
+/master.instance.lock*
+/slave.instance.lock*
+/services.json.*.tmp
+/*-state.json.*.tmp
+
+# Local channel files can contain host-specific runtime state and service config.
+/channel/*.json
+/channel/*.lock*
+/channel/*.tmp
+/channel/logs/
+/channel.old/
+/channel.old*/

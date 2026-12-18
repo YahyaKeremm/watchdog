@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>Watchdog Logs</title>
+    <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+    <header class="topbar">
+        <div class="brand"><span class="brand-mark">W</span><span>WATCHDOG <small>LOG CONSOLE</small></span></div>
+        <div class="top-actions">
+            <span id="connection" class="connection"><i></i> Connecting</span>
+            <button id="refresh" type="button">Refresh</button>
+            <button id="split" type="button">Split view</button>
+        </div>
+    </header>
+    <main>
+        <div class="section-heading">
+            <div>
+                <p class="eyebrow">LIVE SERVICES</p>
+                <h1>Service output</h1>
+            </div>
+            <span id="service-count" class="count">0 RUNNING</span>
+        </div>
+        <nav id="service-tabs" class="service-tabs" aria-label="Running services"></nav>
+        <section id="panes" class="panes" aria-live="polite"></section>
+        <section id="empty-state" class="empty-state" hidden>
+            <span class="empty-mark">--</span>
+            <h2>No running services</h2>
+            <p>Start a service in the Watchdog CLI to see its output here.</p>
+        </section>
+    </main>
+    <footer><span>LOCAL WATCHDOG CONSOLE</span><span>OUTPUT ONLY</span></footer>
+    <script src="/app.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "watchdog",
+  "version": "1.0.0",
+  "description": "Windows CLI service manager with standalone and shared-folder Master/Slave modes.",
+  "main": "main.js",
+  "scripts": {
+    "start": "node main.js",
+    "setup": "node setup.js",
+    "desargs": "node desargs.js",
+    "test": "node --test",
+    "master": "node main.js --master",
+    "slave": "node main.js --slave"
+  },
+  "keywords": [],
+  "author": "yahya",
+  "license": "ISC"
+}
