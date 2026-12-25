@@ -124,6 +124,91 @@ registerCommand('stop', async serviceIdOrName => {
 }, 'stop <service-id-or-name>');
 registerCommand('remove', serviceId => getManager().removeService(serviceId), 'remove <service-id>');
 
+function parseServiceArguments(input) {
+    const trimmed = input.trim();
+    if (!trimmed) return [];
+
+    if (!trimmed.startsWith('[')) {
+        return trimmed.split(',').map(argument => argument.trim());
+    }
+
+    try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed) && parsed.every(argument => typeof argument === 'string')) {
+            return parsed;
+        }
+    } catch {
+        // Accept the common single-quoted array form below without evaluating input.
+    }
+
+    let index = 0;
+    const skipWhitespace = () => {
+        while (/\s/.test(trimmed[index] || '')) index += 1;
+    };
+    const fail = () => {
+        throw new Error('Arguments must be a JSON string array, such as ["script.py", "--mode", "daily"].');
+    };
+
+    skipWhitespace();
+    if (trimmed[index++] !== '[') fail();
+    const args = [];
+    skipWhitespace();
+    if (trimmed[index] !== "'") fail();
+    if (trimmed[index] === ']') {
+        index += 1;
+    } else {
+        let arrayClosed = false;
+        while (index < trimmed.length) {
+            skipWhitespace();
+            const quote = trimmed[index++];
+            if (quote !== "'") fail();
+
+            let argument = '';
+            let closed = false;
+            while (index < trimmed.length) {
+                const character = trimmed[index++];
+                if (character === quote) {
+                    if (quote === "'" && trimmed[index] === "'") {
+                        argument += "'";
+                        index += 1;
+                        continue;
+                    }
+                    closed = true;
+                    break;
+                }
+                if (character !== '\\' || quote === "'") {
+                    argument += character;
+                    continue;
+                }
+
+                if (index >= trimmed.length) fail();
+                const escaped = trimmed[index++];
+                const escapes = { n: '\n', r: '\r', t: '\t', b: '\b', f: '\f' };
+                if (Object.prototype.hasOwnProperty.call(escapes, escaped)) {
+                    argument += escapes[escaped];
+                } else if (escaped === quote || escaped === '\\' || escaped === '"' || escaped === "'") {
+                    argument += escaped;
+                } else {
+                    argument += `\\${escaped}`;
+                }
+            }
+            if (!closed) fail();
+            args.push(argument);
+            skipWhitespace();
+            if (trimmed[index] === ']') {
+                index += 1;
+                arrayClosed = true;
+                break;
+            }
+            if (trimmed[index++] !== ',') fail();
+        }
+        if (!arrayClosed) fail();
+    }
+    skipWhitespace();
+    if (index !== trimmed.length) fail();
+    return args;
+}
+
 registerCommand('add', async () => {
     const name = await promptUser('Service name (* to cancel): ');
     if (name === null || name.trim() === '*') return 'Service addition cancelled.';
@@ -134,20 +219,12 @@ registerCommand('add', async () => {
     const command = await promptUser('Command to run (* to cancel): ');
     if (command === null || command.trim() === '*') return 'Service addition cancelled.';
 
-    const argsInput = await promptUser('Arguments (comma-separated; blank for none; * to cancel): ');
+    const argsInput = await promptUser(
+        'Arguments (JSON string array or comma-separated; blank for none; * to cancel): '
+    );
     if (argsInput === null || argsInput.trim() === '*') return 'Service addition cancelled.';
 
-    let args;
-    if (!argsInput.trim()) {
-        args = [];
-    } else if (argsInput.trimStart().startsWith('[')) {
-        args = JSON.parse(argsInput);
-        if (!Array.isArray(args) || args.some(argument => typeof argument !== 'string')) {
-            throw new Error('Arguments JSON must be an array of strings.');
-        }
-    } else {
-        args = argsInput.split(',').map(argument => argument.trim());
-    }
+    const args = parseServiceArguments(argsInput);
     return getManager().addService({
         name: name.trim(),
         path: servicePath.trim(),

@@ -83,10 +83,11 @@ class LogViewer {
 
         const requestUrl = new URL(request.url, 'http://localhost');
         if (requestUrl.pathname === '/api/services') {
-            const services = this.#getServices().filter(service => service.running).map(service => ({
+            const services = this.#getServices().map(service => ({
                 id: service.id,
                 name: service.name,
-                pid: service.pid
+                pid: service.pid,
+                running: service.running
             }));
             this.#send(response, 200, 'application/json; charset=utf-8', JSON.stringify(services));
             return;

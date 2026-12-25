@@ -243,11 +243,22 @@ class TerminalScreen {
 const tabs = document.getElementById('service-tabs');
 const panesElement = document.getElementById('panes');
 const emptyState = document.getElementById('empty-state');
+const emptyTitle = document.getElementById('empty-title');
+const emptyDescription = document.getElementById('empty-description');
 const connection = document.getElementById('connection');
 const serviceCount = document.getElementById('service-count');
 const splitButton = document.getElementById('split');
+const serviceList = document.getElementById('service-list');
+const autoOpenCheckbox = document.getElementById('auto-open');
 const serviceMap = new Map();
 const paneScreens = new Map();
+const autoOpenStorageKey = 'watchdog.logs.autoOpen';
+let autoOpenEnabled = false;
+try {
+    autoOpenEnabled = localStorage.getItem(autoOpenStorageKey) === 'true';
+} catch {}
+autoOpenCheckbox.checked = autoOpenEnabled;
+let openTabIds = [];
 let paneIds = [];
 let activeId = null;
 let refreshing = false;
@@ -260,6 +271,8 @@ function screenFor(id) {
 }
 
 function setActiveService(id) {
+    if (!serviceMap.has(id)) return;
+    if (!openTabIds.includes(id)) openTabIds.push(id);
     activeId = id;
     if (paneIds.length <= 1) paneIds = [id];
     else if (!paneIds.includes(id)) paneIds[0] = id;
@@ -267,17 +280,31 @@ function setActiveService(id) {
 }
 
 function makeTab(service) {
+    const group = document.createElement('div');
+    group.className = `service-tab-group${service.id === activeId ? ' active' : ''}`;
     const button = document.createElement('button');
-    button.className = `service-tab${service.id === activeId ? ' active' : ''}`;
+    button.className = 'service-tab';
     button.type = 'button';
     const dot = document.createElement('span');
-    dot.textContent = '*';
+    dot.textContent = service.running ? '*' : '-';
     button.append(dot, document.createTextNode(service.name));
     button.addEventListener('click', () => setActiveService(service.id));
-    return button;
+    const close = document.createElement('button');
+    close.className = 'tab-close';
+    close.type = 'button';
+    close.title = `Close ${service.name} log`;
+    close.setAttribute('aria-label', `Close ${service.name} log`);
+    close.textContent = 'x';
+    close.addEventListener('click', event => {
+        event.stopPropagation();
+        closeLog(service.id);
+    });
+    group.append(button, close);
+    return group;
 }
 
 function chooseService(pane, id) {
+    if (!openTabIds.includes(id)) openTabIds.push(id);
     const existing = paneIds.find(other => other !== pane.id && other === id);
     if (existing) return;
     const previousId = pane.id;
@@ -285,6 +312,39 @@ function chooseService(pane, id) {
     paneIds = paneIds.map(value => value === previousId ? id : value);
     if (activeId === previousId) activeId = id;
     render();
+}
+
+function closeLog(id) {
+    openTabIds = openTabIds.filter(openId => openId !== id);
+    paneIds = paneIds.filter(paneId => paneId !== id);
+    if (activeId === id) activeId = openTabIds[openTabIds.length - 1] || null;
+    if (!paneIds.length && activeId) paneIds = [activeId];
+    if (paneIds.length === 1 && activeId) paneIds = [activeId];
+    render();
+}
+
+function renderServiceChoices() {
+    const choices = Array.from(serviceMap.values(), service => {
+        const label = document.createElement('label');
+        label.className = 'service-choice';
+        const checkbox = document.createElement('input');
+        checkbox.type = 'checkbox';
+        checkbox.checked = openTabIds.includes(service.id);
+        checkbox.setAttribute('aria-label', `Show ${service.name} log`);
+        checkbox.addEventListener('change', () => {
+            if (checkbox.checked) setActiveService(service.id);
+            else closeLog(service.id);
+        });
+        const name = document.createElement('span');
+        name.className = 'service-choice-name';
+        name.textContent = service.name;
+        const state = document.createElement('span');
+        state.className = `service-state ${service.running ? 'running' : 'stopped'}`;
+        state.textContent = service.running ? 'RUNNING' : 'STOPPED';
+        label.append(checkbox, name, state);
+        return label;
+    });
+    serviceList.replaceChildren(...choices);
 }
 
 function renderPane(id, index) {
@@ -299,7 +359,9 @@ function renderPane(id, index) {
     const select = document.createElement('select');
     select.className = 'pane-select';
     select.setAttribute('aria-label', 'Select service log');
-    for (const available of serviceMap.values()) {
+    for (const availableId of openTabIds) {
+        const available = serviceMap.get(availableId);
+        if (!available) continue;
         const option = document.createElement('option');
         option.value = available.id;
         option.textContent = available.name;
@@ -309,21 +371,8 @@ function renderPane(id, index) {
     select.addEventListener('change', () => chooseService({ id }, select.value));
     const pid = document.createElement('span');
     pid.className = 'pane-pid';
-    pid.textContent = `PID ${service.pid}`;
+    pid.textContent = service.running ? `RUNNING · PID ${service.pid}` : 'STOPPED';
     head.append(status, select, pid);
-    if (paneIds.length > 1) {
-        const close = document.createElement('button');
-        close.className = 'close-pane';
-        close.type = 'button';
-        close.title = 'Close pane';
-        close.textContent = 'x';
-        close.addEventListener('click', () => {
-            paneIds = paneIds.filter(value => value !== id);
-            if (!paneIds.length) paneIds = [activeId || serviceMap.keys().next().value];
-            render();
-        });
-        head.appendChild(close);
-    }
     const terminal = document.createElement('div');
     terminal.className = 'terminal';
     terminal.setAttribute('role', 'log');
@@ -335,11 +384,17 @@ function renderPane(id, index) {
 }
 
 function render() {
-    tabs.replaceChildren(...Array.from(serviceMap.values(), makeTab));
+    tabs.replaceChildren(...openTabIds.map(id => serviceMap.get(id)).filter(Boolean).map(makeTab));
+    renderServiceChoices();
     panesElement.classList.toggle('split', paneIds.length > 1);
     panesElement.replaceChildren(...paneIds.map(renderPane).filter(Boolean));
-    emptyState.hidden = serviceMap.size !== 0;
-    serviceCount.textContent = `${serviceMap.size} RUNNING`;
+    emptyState.hidden = paneIds.length !== 0;
+    emptyTitle.textContent = serviceMap.size ? 'No logs selected' : 'No configured services';
+    emptyDescription.textContent = serviceMap.size
+        ? 'Select a service to open its current-day log.'
+        : 'Configured service logs will appear here.';
+    const runningCount = Array.from(serviceMap.values()).filter(service => service.running).length;
+    serviceCount.textContent = `${runningCount} RUNNING / ${serviceMap.size} CONFIGURED`;
     splitButton.textContent = paneIds.length > 1 ? 'Single view' : 'Split view';
     document.querySelectorAll('.pane').forEach((pane, index) => {
         const screen = screenFor(paneIds[index]);
@@ -390,27 +445,36 @@ async function refreshServices() {
         const response = await fetch('/api/services', { cache: 'no-store' });
         if (!response.ok) throw new Error('Service list request failed');
         const services = await response.json();
-        const signature = services.map(service => `${service.id}:${service.pid}`).join('|');
-        const previousSignature = Array.from(serviceMap.values()).map(service => `${service.id}:${service.pid}`).join('|');
+        const previousServices = new Map(serviceMap);
+        const signature = services.map(service => `${service.id}:${service.name}:${service.running}:${service.pid}`).join('|');
+        const previousSignature = Array.from(serviceMap.values())
+            .map(service => `${service.id}:${service.name}:${service.running}:${service.pid}`).join('|');
         serviceMap.clear();
         for (const service of services) serviceMap.set(service.id, service);
+        const started = services.filter(service => {
+            if (!service.running) return false;
+            const previous = previousServices.get(service.id);
+            return !previous?.running || (previous.pid && service.pid && previous.pid !== service.pid);
+        });
+        if (autoOpenEnabled) {
+            for (const service of started) {
+                if (!openTabIds.includes(service.id)) openTabIds.push(service.id);
+                activeId = service.id;
+                if (paneIds.length <= 1) paneIds = [service.id];
+                else if (!paneIds.includes(service.id)) paneIds[0] = service.id;
+            }
+        }
         if (signature !== previousSignature) {
+            openTabIds = openTabIds.filter(id => serviceMap.has(id));
             paneIds = paneIds.filter(id => serviceMap.has(id));
-            if (!serviceMap.has(activeId)) activeId = services[0]?.id || null;
-            if (!paneIds.length && activeId) paneIds = [activeId];
-            if (paneIds.length === 1 && activeId && paneIds[0] !== activeId) paneIds = [activeId];
+            if (!serviceMap.has(activeId)) activeId = openTabIds[openTabIds.length - 1] || null;
+            if (!paneIds.length && activeId && openTabIds.length) paneIds = [activeId];
             render();
         }
         connection.className = 'connection online';
         connection.innerHTML = '<i></i> Connected';
-        serviceCount.textContent = `${services.length} RUNNING`;
-        emptyState.hidden = services.length !== 0;
-        if (!services.length) {
-            tabs.replaceChildren();
-            panesElement.replaceChildren();
-            paneIds = [];
-            activeId = null;
-        }
+        serviceCount.textContent = `${services.filter(service => service.running).length} RUNNING / ${services.length} CONFIGURED`;
+        if (signature === previousSignature) renderServiceChoices();
     } catch {
         connection.className = 'connection offline';
         connection.innerHTML = '<i></i> Disconnected';
@@ -426,12 +490,28 @@ splitButton.addEventListener('click', () => {
         render();
         return;
     }
-    const next = Array.from(serviceMap.keys()).find(id => id !== activeId);
+    const next = openTabIds.find(id => id !== activeId);
     if (!next) return;
-    paneIds = [activeId, next];
+    paneIds = [activeId || openTabIds[0], next];
     render();
 });
 
+autoOpenCheckbox.addEventListener('change', () => {
+    autoOpenEnabled = autoOpenCheckbox.checked;
+    try {
+        localStorage.setItem(autoOpenStorageKey, String(autoOpenEnabled));
+    } catch {}
+    if (autoOpenEnabled) {
+        for (const service of serviceMap.values()) {
+            if (!service.running || openTabIds.includes(service.id)) continue;
+            openTabIds.push(service.id);
+            activeId = service.id;
+            if (paneIds.length <= 1) paneIds = [service.id];
+        }
+        render();
+    }
+});
+
 setInterval(refreshServices, 2000);
-setInterval(() => paneIds.forEach(pollPane), 400);
+setInterval(() => openTabIds.forEach(pollPane), 400);
 refreshServices();
