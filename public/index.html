@@ -19,18 +19,32 @@
     <main>
         <div class="section-heading">
             <div>
-                <p class="eyebrow">LIVE SERVICES</p>
-                <h1>Service output</h1>
+                <p class="eyebrow">SERVICE OUTPUT</p>
+                <h1>Log console</h1>
             </div>
-            <span id="service-count" class="count">0 RUNNING</span>
+            <span id="service-count" class="count">0 RUNNING / 0 CONFIGURED</span>
         </div>
-        <nav id="service-tabs" class="service-tabs" aria-label="Running services"></nav>
-        <section id="panes" class="panes" aria-live="polite"></section>
-        <section id="empty-state" class="empty-state" hidden>
-            <span class="empty-mark">--</span>
-            <h2>No running services</h2>
-            <p>Start a service in the Watchdog CLI to see its output here.</p>
-        </section>
+        <div class="viewer-layout">
+            <aside class="service-sidebar" aria-label="Configured services">
+                <div class="sidebar-heading">
+                    <h2>Services</h2>
+                    <label class="auto-open-control">
+                        <input id="auto-open" type="checkbox">
+                        <span>Auto-open on start</span>
+                    </label>
+                </div>
+                <div id="service-list" class="service-list"></div>
+            </aside>
+            <section class="log-workspace">
+                <nav id="service-tabs" class="service-tabs" aria-label="Open log tabs"></nav>
+                <section id="panes" class="panes" aria-live="polite"></section>
+                <section id="empty-state" class="empty-state">
+                    <span class="empty-mark">--</span>
+                    <h2 id="empty-title">No configured services</h2>
+                    <p id="empty-description">Configured service logs will appear here.</p>
+                </section>
+            </section>
+        </div>
     </main>
     <footer><span>LOCAL WATCHDOG CONSOLE</span><span>OUTPUT ONLY</span></footer>
     <script src="/app.js" defer></script>
